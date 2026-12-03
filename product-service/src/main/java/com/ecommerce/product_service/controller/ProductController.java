@@ -61,7 +61,7 @@ public class ProductController {
     @Operation(summary = "Create a new product")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ProductResponse createProduct(@RequestBody CreateProductRequest request ){
+    public ProductResponse createProduct(@Valid @RequestBody CreateProductRequest request ){
 
         return productService.createProduct(request);
     }
