@@ -3,6 +3,7 @@ package com.ecommerce.product_service.service;
 
 import com.ecommerce.product_service.dto.CreateProductRequest;
 import com.ecommerce.product_service.dto.ProductResponse;
+import com.ecommerce.product_service.dto.StockUpdateRequest;
 import com.ecommerce.product_service.dto.UpdateProductRequest;
 import com.ecommerce.product_service.exception.ProductAlreadyExistsException;
 import com.ecommerce.product_service.exception.ProductNotFoundException;
@@ -324,4 +325,20 @@ public class ProductServiceImplTest {
                 .isInstanceOf(ProductNotFoundException.class);
     }
 
+    // ==========================================================
+    // STOCK UPDATE
+    // ==========================================================
+
+    @Test
+    @DisplayName("updateStock: should decrease stock and keep available true")
+    void updateStock_shouldDecreaseStock(){
+        StockUpdateRequest request = new StockUpdateRequest(-10);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(productMapper.toResponse(product)).thenReturn(productResponse);
+
+        productService.updateStock(1L, request);
+
+        assertThat(product.getStockQuantity()).isEqualTo(90);
+        assertThat(product.getAvailable()).isTrue();
+    }
 }
