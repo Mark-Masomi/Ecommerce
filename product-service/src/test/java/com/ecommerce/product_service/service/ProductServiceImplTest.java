@@ -5,6 +5,7 @@ import com.ecommerce.product_service.dto.CreateProductRequest;
 import com.ecommerce.product_service.dto.ProductResponse;
 import com.ecommerce.product_service.dto.StockUpdateRequest;
 import com.ecommerce.product_service.dto.UpdateProductRequest;
+import com.ecommerce.product_service.exception.InsufficientStockException;
 import com.ecommerce.product_service.exception.ProductAlreadyExistsException;
 import com.ecommerce.product_service.exception.ProductNotFoundException;
 import com.ecommerce.product_service.mapper.ProductMapper;
@@ -340,5 +341,78 @@ public class ProductServiceImplTest {
 
         assertThat(product.getStockQuantity()).isEqualTo(90);
         assertThat(product.getAvailable()).isTrue();
+    }
+
+    @Test
+    @DisplayName("updateStock: should increase stock")
+    void updateStock_shouldIncreaseStock() {
+        StockUpdateRequest request = new StockUpdateRequest(5);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(productMapper.toResponse(product)).thenReturn(productResponse);
+
+        productService.updateStock(1L, request);
+
+        assertThat(product.getStockQuantity()).isEqualTo(105);
+    }
+
+    @Test
+    @DisplayName("updateStock: available should become false when stock reaches zero")
+    void updateStock_shouldSetAvailableFalse_whenStockReachesZero() {
+        StockUpdateRequest request = new StockUpdateRequest(-100);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(productMapper.toResponse(product)).thenReturn(productResponse);
+
+        productService.updateStock(1L, request);
+
+        assertThat(product.getStockQuantity()).isZero();
+        assertThat(product.getAvailable()).isFalse();
+    }
+
+    @Test
+    @DisplayName("updateStock: should throw InsufficientStockException when new stock would be negative")
+    void updateStock_shouldThrow_whenGoingBelowZero() {
+        StockUpdateRequest request = new StockUpdateRequest(-101);
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+
+        assertThatThrownBy(() -> productService.updateStock(1L, request))
+                .isInstanceOf(InsufficientStockException.class)
+                .hasMessageContaining("below 0");
+
+        // Stock must not be mutated on failure
+        assertThat(product.getStockQuantity()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("updateStock: should throw ProductNotFoundException when product missing")
+    void updateStock_shouldThrow_whenProductNotFound() {
+        when(productRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> productService.updateStock(99L, new StockUpdateRequest(1)))
+                .isInstanceOf(ProductNotFoundException.class);
+    }
+
+    // ==========================================================
+    // DELETE
+    // ==========================================================
+
+    @Test
+    @DisplayName("deleteProduct: should delete when product exists")
+    void deleteProduct_shouldDelete() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+
+        productService.deleteProduct(1L);
+
+        verify(productRepository).delete(product);
+    }
+
+    @Test
+    @DisplayName("deleteProduct: should throw when product not found")
+    void deleteProduct_shouldThrow_whenNotFound() {
+        when(productRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> productService.deleteProduct(99L))
+                .isInstanceOf(ProductNotFoundException.class);
+
+        verify(productRepository, never()).delete(any());
     }
 }
