@@ -2,6 +2,7 @@ package com.ecommerce.product_service;
 
 import com.ecommerce.product_service.dto.CreateProductRequest;
 import com.ecommerce.product_service.dto.ProductResponse;
+import com.ecommerce.product_service.exception.ProductAlreadyExistsException;
 import com.ecommerce.product_service.repository.ProductRepository;
 import com.ecommerce.product_service.service.ProductService;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,4 +49,23 @@ public class ProductServiceIntegrationTest {
         assertThat(response.getAvailable()).isTrue();
         assertThat(productRepository.findBySku("IPHONE15-001")).isPresent();
     }
+
+    @Test
+    @DisplayName("Integration: duplicate SKU is rejected and only one product exists")
+    void createProduct_shouldRejectDuplicate() {
+        CreateProductRequest request = CreateProductRequest.builder()
+                .sku("DUPLICATE")
+                .name("First")
+                .price(new BigDecimal("10.00"))
+                .stockQuantity(1)
+                .build();
+
+        productService.createProduct(request);
+
+        assertThatThrownBy(() -> productService.createProduct(request))
+                .isInstanceOf(ProductAlreadyExistsException.class);
+
+        assertThat(productRepository.count()).isEqualTo(1);
+    }
+
 }
