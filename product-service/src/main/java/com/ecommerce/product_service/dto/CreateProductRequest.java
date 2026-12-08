@@ -26,7 +26,7 @@ public class CreateProductRequest {
     @Size(max = 2000, message = "Description must not exceed 2000 characters")
     private String description;
 
-    @NotBlank(message = "Price is required")
+    @NotNull(message = "Price is required")
     @Positive(message = "Price must be greater than 0")
     private BigDecimal price;
 
