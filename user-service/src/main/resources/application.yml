@@ -31,11 +31,24 @@ eureka:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
 
-# --- JWT configuration (safe placeholders) ---
+# --- JWT configuration ---
+# Set JWT_SECRET in your IntelliJ Run Configuration before starting the service.
+# Generate a secure 32-byte secret (64 hexadecimal characters).
+# Never commit real secrets to version control.
+# In production, use a dedicated secrets manager (e.g. HashiCorp Vault or AWS Secrets Manager).
 jwt:
-  # 256-bit+ secret for HS256. NEVER commit a real production secret.
-  # In dev, the default below is used; in prod, export JWT_SECRET.
-  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
-  expiration-ms: 900000          # 15 minutes (access token)
-  refresh-expiration-ms: 604800000  # 7 days (refresh token, optional)
-  issuer: ecommerce-user-service
+  secret: ${JWT_SECRET}                                  # ← NO default. Fails fast if missing.
+  expiration-ms: ${JWT_EXPIRATION_MS:900000}
+  refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+  issuer: ${JWT_ISSUER:ecommerce-user-service}
+
+# --- OpenAPI / Swagger UI ---
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    operations-sorter: method
+    tags-sorter: alpha
+  show-actuator: false

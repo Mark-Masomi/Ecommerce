@@ -13,10 +13,8 @@ java {
 	}
 }
 
-configurations {
-	compileOnly {
-		extendsFrom(configurations.annotationProcessor.get())
-	}
+configurations.compileOnly {
+	extendsFrom(configurations.annotationProcessor.get())
 }
 
 repositories {
@@ -24,12 +22,13 @@ repositories {
 }
 
 extra["springCloudVersion"] = "2024.0.1"
+extra["commons-lang3.version"] = "3.22.0"
 
 dependencies {
 	// --- Web / JPA / Validation ---
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
 	implementation("org.springframework.boot:spring-boot-starter-web")
-        implementation("org.springframework.boot:spring-boot-starter-validation")
+	implementation("org.springframework.boot:spring-boot-starter-validation")
 
 	// --- Security ---
 	implementation("org.springframework.boot:spring-boot-starter-security")
@@ -37,24 +36,25 @@ dependencies {
 	// --- Eureka client ---
 	implementation("org.springframework.cloud:spring-cloud-starter-netflix-eureka-client")
 
-	// --- JWT 
+	// --- JWT ---
 	implementation("io.jsonwebtoken:jjwt-api:0.13.0")
 	runtimeOnly("io.jsonwebtoken:jjwt-impl:0.13.0")
-    	runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.13.0")
+	runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.13.0")
 
-	// --- H2 for local dev/ tests ---
+	// --- H2 for local dev / tests ---
 	runtimeOnly("com.h2database:h2")
-	
-	// --- Lombok ---
-	compileOnly("org.projectlombok:lombok")
+
+	// --- Lombok (compileOnly inherits from annotationProcessor) ---
 	annotationProcessor("org.projectlombok:lombok")
-	testCompileOnly("org.projectlombok:lombok")
 	testAnnotationProcessor("org.projectlombok:lombok")
 
 	// --- Testing ---
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
 	testImplementation("org.springframework.security:spring-security-test")
 	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
+	// --- OpenAPI / Swagger UI ---
+	implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.14")
 }
 
 dependencyManagement {
