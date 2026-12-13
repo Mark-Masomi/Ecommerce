@@ -14,8 +14,8 @@ A backend e-commerce system built with Spring Boot microservices architecture us
 ## Technologies
 
 - Java 17
-- Spring Boot 3.2.x
-- Spring Cloud 2023.0.x
+- Spring Boot 3.4.3
+- Spring Cloud 2024.0.1
 - Spring Data JPA
 - H2 Database
 - Gradle 8.x
@@ -133,6 +133,8 @@ curl http://localhost:8080/api/products
 - Add OpenAPI documentation
 - Implement JWT-based authentication
 - Add Kubernetes deployment manifests
+- Add OpenAPI documentation
+- Implement JWT-based authentication
 
 ## Contributing
 
