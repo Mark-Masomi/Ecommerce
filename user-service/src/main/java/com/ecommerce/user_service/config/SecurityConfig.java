@@ -1,5 +1,6 @@
 package com.ecommerce.user_service.config;
 
+import com.ecommerce.user_service.security.JwtAuthFilter;
 import com.ecommerce.user_service.security.RestAuthenticationEntryPoint;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,6 +10,8 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
  * Security rules for user-service.
@@ -33,9 +36,12 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
+    private final JwtAuthFilter jwtAuthFilter;
 
-    public SecurityConfig (RestAuthenticationEntryPoint authenticationEntryPoint){
+    public SecurityConfig (RestAuthenticationEntryPoint authenticationEntryPoint,
+                           JwtAuthFilter jwtAuthFilter){
         this.authenticationEntryPoint = authenticationEntryPoint;
+        this.jwtAuthFilter = jwtAuthFilter;
     }
 
     @Bean
@@ -62,7 +68,11 @@ public class SecurityConfig {
                 .formLogin(form -> form.disable())
 
                 // Custom 401 handler so "not logged in" is 401 (not 403).
-                .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint));
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint))
+                // Run our JWT filter BEFORE Spring's default username/password auth filter.
+                // That way, by the time Spring's filter runs, SecurityContext already
+                // knows who the caller is (if they sent a valid token).
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
@@ -74,6 +84,20 @@ public class SecurityConfig {
      */
     public PasswordEncoder passwordEncoder () {
         return new BCryptPasswordEncoder();
+    }
+
+    /**
+     * Spring Boot auto-registers any {@code Filter} bean with the servlet container.
+     * That would cause {@link JwtAuthFilter} to run <b>twice</b> per request
+     * (once by Boot, once via the security chain). This registration bean turns
+     * off Boot's auto-registration so the filter only runs where we place it —
+     * inside the Spring Security filter chain.
+     */
+    @Bean
+    public FilterRegistrationBean<JwtAuthFilter> jwtAuthFilterRegistration(JwtAuthFilter filter) {
+        FilterRegistrationBean<JwtAuthFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
 }
