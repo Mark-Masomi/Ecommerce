@@ -1,0 +1,7 @@
+package com.ecommerce.user_service.exception;
+
+public class EmailAlreadyExistsException extends RuntimeException {
+    public EmailAlreadyExistsException(String email) {
+        super("A user with email '" + email + "' already exists");
+    }
+}

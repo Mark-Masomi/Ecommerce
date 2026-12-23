@@ -45,33 +45,21 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception{
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // Stateless: no server-side session; no CSRF token; auth comes from a header.
                 .csrf(csrf -> csrf.disable())
-                .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                // Authorization rules — evaluated top-to-bottom, first match wins.
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
-                        .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll
-                                ()
+                        .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
                         .requestMatchers("/error").permitAll()
-                        .anyRequest().authenticated())
-                // H2 console renders in an iframe; the default X-Frame-Options=DENY blocks it.
+                        .anyRequest().authenticated()
+                )
                 .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
-
-                // Explicitly off — we are a JWT-only API. Leaving them on would make
-                // /login form and Basic-Auth popups available, which we do not want.
                 .httpBasic(basic -> basic.disable())
                 .formLogin(form -> form.disable())
-
-                // Custom 401 handler so "not logged in" is 401 (not 403).
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint))
-                // Run our JWT filter BEFORE Spring's default username/password auth filter.
-                // That way, by the time Spring's filter runs, SecurityContext already
-                // knows who the caller is (if they sent a valid token).
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -82,7 +70,8 @@ public class SecurityConfig {
      * on registration and to verify them on login.
      * Strength 10 is the default — around 100ms per hash, which is the point.
      */
-    public PasswordEncoder passwordEncoder () {
+    @Bean
+    public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
@@ -99,5 +88,4 @@ public class SecurityConfig {
         registration.setEnabled(false);
         return registration;
     }
-
 }
