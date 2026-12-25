@@ -70,6 +70,13 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(body);
     }
 
+    /** Authenticated user is not allowed to access this resource → 403 Forbidden. */
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<Map<String, Object>> handleForbidden(
+            ForbiddenException ex, HttpServletRequest req) {
+        return build(HttpStatus.FORBIDDEN, ex.getMessage(), req);
+    }
+
     private ResponseEntity<Map<String,Object>> build(HttpStatus status, String message,
                                                      HttpServletRequest req) {
         Map<String,Object> body = new LinkedHashMap<>();
