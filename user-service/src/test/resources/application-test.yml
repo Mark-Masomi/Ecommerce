@@ -1,14 +1,41 @@
+# Test-only configuration — active ONLY when @ActiveProfiles("test") is set.
+# This file lives in src/test/resources, so it is NOT on the production classpath
+# and can never be loaded by a running application.
 spring:
   datasource:
-    url: jdbc:h2:mem:user_test_db
+    url: jdbc:h2:mem:userdb_test;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
     driver-class-name: org.h2.Driver
+    username: sa
+    password:
   jpa:
     hibernate:
-      ddl-auto: create-drop
-    show-sql: false
+      ddl-auto: create-drop      # fresh schema per run — clean slate
+    show-sql: false              # keep test output readable
+  h2:
+    console:
+      enabled: false
 
+# TEST-ONLY secret. Clearly labelled so nobody mistakes it for production.
+# It is committed to the repo on purpose: tests need a deterministic value,
+# and the string has no value outside the test profile. The production
+# JWT_SECRET comes from the environment (never committed).
+jwt:
+  secret: test-only-jwt-secret-not-for-production-use-must-be-32-bytes-plus
+  expiration-ms: 900000
+  refresh-expiration-ms: 604800000
+  issuer: ecommerce-user-service-test
+
+# Disable Eureka so context load does not try to contact localhost:8761
+# (would add 30+ seconds of retries to every test run).
 eureka:
   client:
     enabled: false
     register-with-eureka: false
     fetch-registry: false
+
+# Disable Swagger UI / OpenAPI generation in tests — no need, saves startup time.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
