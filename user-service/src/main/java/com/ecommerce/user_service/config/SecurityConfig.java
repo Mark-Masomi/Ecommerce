@@ -12,6 +12,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.config.Customizer;
+import org.springframework.http.HttpMethod;
 
 /**
  * Security rules for user-service.
@@ -47,9 +49,21 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
+                // CSRF is disabled because this API is stateless and uses Bearer tokens
+                // in the Authorization header. The browser does not attach these
+                // automatically, so classic CSRF does not apply.
+                // If cookie-based auth (BFF) is introduced, re-enable CSRF for those
+                // routes and configure a CSRF token repository.
                 .csrf(csrf -> csrf.disable())
+                // Enable CORS using the CorsConfigurationSource bean from CorsConfig.
+                // Must be configured before authorization rules so the CORS filter
+                // can add headers to preflight responses.
+                .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Browser preflight (OPTIONS) requests never carry a token.
+                        // They must be permitted so the CORS filter can answer them.
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
