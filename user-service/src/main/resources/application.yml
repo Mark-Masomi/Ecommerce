@@ -37,7 +37,8 @@ eureka:
 # Never commit real secrets to version control.
 # In production, use a dedicated secrets manager (e.g. HashiCorp Vault or AWS Secrets Manager).
 jwt:
-  secret: ${JWT_SECRET}                                  # ← NO default. Fails fast if missing.
+  secret: ${JWT_SECRET}
+  previous-secret: ${JWT_PREVIOUS_SECRET:}      # ← add this line
   expiration-ms: ${JWT_EXPIRATION_MS:900000}
   refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
   issuer: ${JWT_ISSUER:ecommerce-user-service}
