@@ -61,3 +61,10 @@ springdoc:
   # Development profile overrides this in application-dev.yml.
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+
+# --- Rate limiting on /api/auth/** ---
+rate-limit:
+  auth:
+    capacity: 10                     # max requests in a window
+    refill-tokens: 10                # tokens restored per window
+    refill-period-minutes: 1         # window length

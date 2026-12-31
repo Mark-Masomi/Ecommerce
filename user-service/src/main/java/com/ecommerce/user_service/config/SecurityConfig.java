@@ -1,6 +1,7 @@
 package com.ecommerce.user_service.config;
 
 import com.ecommerce.user_service.security.JwtAuthFilter;
+import com.ecommerce.user_service.security.RateLimitFilter;
 import com.ecommerce.user_service.security.RestAuthenticationEntryPoint;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -39,11 +40,14 @@ public class SecurityConfig {
 
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final JwtAuthFilter jwtAuthFilter;
+    private final RateLimitFilter rateLimitFilter;
 
     public SecurityConfig (RestAuthenticationEntryPoint authenticationEntryPoint,
-                           JwtAuthFilter jwtAuthFilter){
+                           JwtAuthFilter jwtAuthFilter,
+                           RateLimitFilter rateLimitFilter){
         this.authenticationEntryPoint = authenticationEntryPoint;
         this.jwtAuthFilter = jwtAuthFilter;
+        this.rateLimitFilter = rateLimitFilter;
     }
 
     @Bean
@@ -74,8 +78,10 @@ public class SecurityConfig {
                 .httpBasic(basic -> basic.disable())
                 .formLogin(form -> form.disable())
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(authenticationEntryPoint))
+                // Rate limiting runs first, anchored to a built-in filter.
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
+                // JWT parsing runs next, also anchored to the same built-in filter.
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
-
         return http.build();
     }
 
@@ -102,4 +108,12 @@ public class SecurityConfig {
         registration.setEnabled(false);
         return registration;
     }
+
+    @Bean
+    public FilterRegistrationBean<RateLimitFilter> rateLimitFilterRegistration(RateLimitFilter filter) {
+        FilterRegistrationBean<RateLimitFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
 }
