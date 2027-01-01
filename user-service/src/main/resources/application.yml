@@ -68,3 +68,9 @@ rate-limit:
     capacity: 10                     # max requests in a window
     refill-tokens: 10                # tokens restored per window
     refill-period-minutes: 1         # window length
+
+# --- Account lockout ---
+security:
+  lockout:
+    max-attempts: 5
+    lock-minutes: 15

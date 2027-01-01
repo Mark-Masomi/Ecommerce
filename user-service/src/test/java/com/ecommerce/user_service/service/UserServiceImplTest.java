@@ -4,6 +4,7 @@ import com.ecommerce.user_service.dto.AuthResponse;
 import com.ecommerce.user_service.dto.LoginRequest;
 import com.ecommerce.user_service.dto.RegisterRequest;
 import com.ecommerce.user_service.dto.UserResponse;
+import com.ecommerce.user_service.exception.AccountLockedException;
 import com.ecommerce.user_service.exception.EmailAlreadyExistsException;
 import com.ecommerce.user_service.exception.InvalidCredentialsException;
 import com.ecommerce.user_service.exception.UserNotFoundException;
@@ -23,6 +24,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,10 +59,8 @@ public class UserServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        // Note: the service constructor calls passwordEncoder.encode(...) once to build
-        // its timing-attack dummyHash. We don't stub it here — the mock returns null,
-        // which is fine (dummyHash = null). Individual tests stub what they need.
-        service = new UserServiceImpl(userRepository, userMapper, jwtService, passwordEncoder);
+
+        service = new UserServiceImpl(userRepository, userMapper, jwtService, passwordEncoder, 5, 15);
     }
 
     // ─────────────────────────── register ───────────────────────────
@@ -239,5 +239,109 @@ public class UserServiceImplTest {
                 .enabled(true)
                 .createdAt(Instant.parse("2026-01-01T00:00:00Z"))
                 .build();
+    }
+
+    @Test
+    @DisplayName("login: wrong password increments counter and saves")
+    void login_wrongPassword_incrementsCounter() {
+        LoginRequest req = sampleLogin("jane@example.com", "WrongPass1!");
+        User user = persistedUser();
+
+        when(userRepository.findByEmail("jane@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("WrongPass1!", "hashed-pass")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.login(req))
+                .isInstanceOf(InvalidCredentialsException.class);
+
+        assertThat(user.getFailedLoginAttempts()).isEqualTo(1);
+        assertThat(user.getLockedUntil()).isNull();
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    @DisplayName("login: failure reaching max attempts → AccountLockedException")
+    void login_reachesMaxAttempts_throwsAccountLocked() {
+        LoginRequest req = sampleLogin("jane@example.com", "WrongPass1!");
+        User user = persistedUser();
+        user.setFailedLoginAttempts(4);
+
+        when(userRepository.findByEmail("jane@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("WrongPass1!", "hashed-pass")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.login(req))
+                .isInstanceOf(AccountLockedException.class);
+
+        assertThat(user.getFailedLoginAttempts()).isEqualTo(5);
+        assertThat(user.getLockedUntil()).isNotNull().isAfter(Instant.now());
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    @DisplayName("login: locked account rejects even the correct password")
+    void login_whenLocked_rejectsCorrectPassword() {
+        LoginRequest req = sampleLogin("jane@example.com", "S3cure!Pass");
+        User user = persistedUser();
+        user.setLockedUntil(Instant.now().plus(Duration.ofMinutes(10)));
+
+        when(userRepository.findByEmail("jane@example.com")).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> service.login(req))
+                .isInstanceOf(AccountLockedException.class);
+
+        verify(passwordEncoder, never()).matches(any(), any());
+    }
+
+    @Test
+    @DisplayName("login: expired lock cleared, correct password succeeds")
+    void login_whenLockExpired_succeeds() {
+        LoginRequest req = sampleLogin("jane@example.com", "S3cure!Pass");
+        User user = persistedUser();
+        user.setFailedLoginAttempts(5);
+        user.setLockedUntil(Instant.now().minus(Duration.ofMinutes(1)));
+
+        when(userRepository.findByEmail("jane@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("S3cure!Pass", "hashed-pass")).thenReturn(true);
+        when(jwtService.generateToken(user)).thenReturn("fresh-token");
+        when(jwtService.getExpirationSeconds()).thenReturn(900L);
+        when(userMapper.toResponse(user)).thenReturn(sampleUserResponse());
+
+        AuthResponse response = service.login(req);
+
+        assertThat(response.getAccessToken()).isEqualTo("fresh-token");
+        assertThat(user.getFailedLoginAttempts()).isZero();
+        assertThat(user.getLockedUntil()).isNull();
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    @DisplayName("login: success after prior failures resets the counter")
+    void login_whenSuccessAfterFailures_resetsCounter() {
+        LoginRequest req = sampleLogin("jane@example.com", "S3cure!Pass");
+        User user = persistedUser();
+        user.setFailedLoginAttempts(2);
+
+        when(userRepository.findByEmail("jane@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("S3cure!Pass", "hashed-pass")).thenReturn(true);
+        when(jwtService.generateToken(user)).thenReturn("t");
+        when(jwtService.getExpirationSeconds()).thenReturn(900L);
+        when(userMapper.toResponse(user)).thenReturn(sampleUserResponse());
+
+        service.login(req);
+
+        assertThat(user.getFailedLoginAttempts()).isZero();
+        assertThat(user.getLockedUntil()).isNull();
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    @DisplayName("login: unknown email never saves to DB")
+    void login_unknownEmail_neverSaves() {
+        LoginRequest req = sampleLogin("ghost@example.com", "Whatever1!");
+        when(userRepository.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.login(req))
+                .isInstanceOf(InvalidCredentialsException.class);
+
+        verify(userRepository, never()).save(any());
     }
 }

@@ -87,4 +87,11 @@ public class GlobalExceptionHandler {
         body.put("path", req.getRequestURI());
         return ResponseEntity.status(status).body(body);
     }
+
+    /** Account temporarily locked → 423 Locked. */
+    @ExceptionHandler(AccountLockedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccountLocked(
+            AccountLockedException ex, HttpServletRequest req) {
+        return build(HttpStatus.LOCKED, ex.getMessage(), req);
+    }
 }

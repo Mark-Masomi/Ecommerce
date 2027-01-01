@@ -4,6 +4,7 @@ import com.ecommerce.user_service.dto.AuthResponse;
 import com.ecommerce.user_service.dto.LoginRequest;
 import com.ecommerce.user_service.dto.RegisterRequest;
 import com.ecommerce.user_service.dto.UserResponse;
+import com.ecommerce.user_service.exception.AccountLockedException;
 import com.ecommerce.user_service.exception.EmailAlreadyExistsException;
 import com.ecommerce.user_service.exception.InvalidCredentialsException;
 import com.ecommerce.user_service.exception.UserNotFoundException;
@@ -12,92 +13,101 @@ import com.ecommerce.user_service.model.Role;
 import com.ecommerce.user_service.model.User;
 import com.ecommerce.user_service.repository.UserRepository;
 import com.ecommerce.user_service.security.JwtService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 
-/**
- * Business logic for registration, login, and user lookups.
- * Controllers call this; it never talks HTTP.
- */
 @Service
 public class UserServiceImpl implements UserService {
-    /**
-     * Pre-computed BCrypt hash of a value that is never a real password.
-     * Used to equalize timing between "email not found" and "wrong password"
-     * so attackers cannot enumerate accounts by measuring response time.
-     * The hash is regenerated at startup with the currently-configured encoder.
-     */
     private final String dummyHash;
-
     private final UserRepository userRepository;
     private final UserMapper userMapper;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
+    private final int maxFailedAttempts;
+    private final Duration lockoutDuration;
 
-    public UserServiceImpl (UserRepository userRepository,
-                            UserMapper userMapper,
-                            JwtService jwtService,
-                            PasswordEncoder passwordEncoder){
+    public UserServiceImpl(UserRepository userRepository,
+                           UserMapper userMapper,
+                           JwtService jwtService,
+                           PasswordEncoder passwordEncoder,
+                           @Value("${security.lockout.max-attempts:5}") int maxFailedAttempts,
+                           @Value("${security.lockout.lock-minutes:15}") long lockoutMinutes) {
         this.userRepository = userRepository;
         this.userMapper = userMapper;
         this.jwtService = jwtService;
         this.passwordEncoder = passwordEncoder;
+        this.maxFailedAttempts = maxFailedAttempts;
+        this.lockoutDuration = Duration.ofMinutes(lockoutMinutes);
         this.dummyHash = passwordEncoder.encode("timing-attack-mitigation-placeholder");
     }
 
     @Override
     @Transactional
     public AuthResponse register(RegisterRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())){
+        if (userRepository.existsByEmail(request.getEmail())) {
             throw new EmailAlreadyExistsException(request.getEmail());
         }
-        // Hashing happens here in the service — never in the controller or mapper.
-        // BCrypt output goes into User.password; the raw password never leaves this method.
         String encodedPassword = passwordEncoder.encode(request.getPassword());
-
-        // Public registration always creates a CUSTOMER.
-        // The RegisterRequest DTO has no role field — clients cannot choose their role.
-        User user = userMapper.toEntity(request,encodedPassword, Role.CUSTOMER);
-
+        User user = userMapper.toEntity(request, encodedPassword, Role.CUSTOMER);
         try {
-            // saveAndFlush forces the DB write + unique-constraint check right now,
-            // not lazily at transaction commit. That way a concurrent-registration
-            // race surfaces as a DataIntegrityViolationException we can convert
-            // into the same 409 the sequential case returns.
             User saved = userRepository.saveAndFlush(user);
-
-
             return buildAuthResponse(saved);
-        }catch (DataIntegrityViolationException ex){
-            // Lost a race: another request registered the same email between
-            // our existsByEmail() check and this insert.
+        } catch (DataIntegrityViolationException ex) {
             throw new EmailAlreadyExistsException(request.getEmail());
         }
-
-
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public AuthResponse login(LoginRequest request) {
-
         Optional<User> maybeUser = userRepository.findByEmail(request.getEmail());
 
-        // Always run a BCrypt compare — even when the user does not exist —
-        // so both paths take the same ~100ms. Otherwise an attacker could
-        // enumerate valid emails by timing "instant fail" vs "slow fail".
-        String storedHash = maybeUser.map(User::getPassword).orElse(dummyHash);
-        boolean passwordMatches = passwordEncoder.matches(request.getPassword(),storedHash);
+        if (maybeUser.isPresent()) {
+            User u = maybeUser.get();
+            if (u.getLockedUntil() != null) {
+                if (u.getLockedUntil().isAfter(Instant.now())) {
+                    throw new AccountLockedException(u.getLockedUntil());
+                }
+                // Lock expired — clear it before evaluating the password.
+                u.setLockedUntil(null);
+                u.setFailedLoginAttempts(0);
+                userRepository.save(u);
+            }
+        }
 
-        // Single generic exception for both failure cases → no user enumeration.
-        if (maybeUser.isEmpty() || !passwordMatches){
+        String storedHash = maybeUser.map(User::getPassword).orElse(dummyHash);
+        boolean passwordMatches = passwordEncoder.matches(request.getPassword(), storedHash);
+
+        if (maybeUser.isEmpty() || !passwordMatches) {
+            if (maybeUser.isPresent()) {
+                User u = maybeUser.get();
+                int attempts = u.getFailedLoginAttempts() + 1;
+                u.setFailedLoginAttempts(attempts);
+                if (attempts >= maxFailedAttempts) {
+                    u.setLockedUntil(Instant.now().plus(lockoutDuration));
+                }
+                userRepository.save(u);
+                if (u.getLockedUntil() != null && u.getLockedUntil().isAfter(Instant.now())) {
+                    throw new AccountLockedException(u.getLockedUntil());
+                }
+            }
             throw new InvalidCredentialsException();
         }
-        return buildAuthResponse(maybeUser.get());
+
+        User user = maybeUser.get();
+        if (user.getFailedLoginAttempts() > 0 || user.getLockedUntil() != null) {
+            user.setFailedLoginAttempts(0);
+            user.setLockedUntil(null);
+            userRepository.save(user);
+        }
+        return buildAuthResponse(user);
     }
 
     @Override
@@ -105,15 +115,10 @@ public class UserServiceImpl implements UserService {
     public UserResponse getById(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new UserNotFoundException(id));
-
         return userMapper.toResponse(user);
     }
 
-    /**
-     * Shared response builder for the two auth flows — register and login
-     * produce the same shape. Kept private so callers cannot skip token generation.
-     */
-    private AuthResponse buildAuthResponse(User user){
+    private AuthResponse buildAuthResponse(User user) {
         String token = jwtService.generateToken(user);
         return AuthResponse.builder()
                 .accessToken(token)
